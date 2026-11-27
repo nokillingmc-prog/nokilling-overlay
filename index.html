@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gift Guide</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* Gift guide overlay for TikTok LIVE Studio (Link source) or OBS (Browser source).
+     A strip across the screen: up to ?per=5 cards at a time, flipping to the next
+     page every ?speed=5 seconds. ?scale=1 changes the size, ?title=GIFT%20GUIDE the heading. */
+  :root {
+    --s: 1;
+    --gold: #f7c948;
+    --pink: #fe2c55;
+    --aqua: #25f4ee;
+    --card: calc(200px * var(--s));
+  }
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    color: #fff;
+    padding: calc(8px * var(--s));
+  }
+  .strip {
+    display: inline-flex; align-items: stretch; gap: calc(8px * var(--s));
+    background: rgba(12, 12, 18, 0.82);
+    border: calc(2px * var(--s)) solid rgba(247, 201, 72, 0.55);
+    border-radius: calc(16px * var(--s));
+    padding: calc(8px * var(--s));
+    box-shadow: 0 calc(6px * var(--s)) calc(24px * var(--s)) rgba(0, 0, 0, 0.45);
+  }
+  .head {
+    width: calc(92px * var(--s));
+    border-radius: calc(11px * var(--s));
+    background: linear-gradient(160deg, rgba(254, 44, 85, 0.55), rgba(37, 244, 238, 0.25));
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: calc(10px * var(--s)); text-align: center;
+    font-weight: 900; letter-spacing: calc(1.5px * var(--s)); text-transform: uppercase;
+    font-size: calc(15px * var(--s)); line-height: 1.15;
+  }
+  .dots { display: flex; gap: calc(5px * var(--s)); flex-wrap: wrap; justify-content: center;
+          max-width: calc(70px * var(--s)); }
+  .dot { width: calc(7px * var(--s)); height: calc(7px * var(--s)); border-radius: 50%;
+         background: rgba(255, 255, 255, 0.35); transition: background 0.3s; }
+  .dot.on { background: #fff; box-shadow: 0 0 calc(6px * var(--s)) #fff; }
+  .page {
+    display: flex; gap: calc(8px * var(--s));
+    transition: opacity 0.45s ease, transform 0.45s ease;
+  }
+  .page.out { opacity: 0; transform: translateY(calc(10px * var(--s))); }
+  .card {
+    width: var(--card); box-sizing: border-box;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: calc(11px * var(--s));
+    padding: calc(9px * var(--s)) calc(10px * var(--s));
+    display: flex; flex-direction: column; gap: calc(7px * var(--s));
+  }
+  .top { display: flex; align-items: center; gap: calc(8px * var(--s)); min-width: 0; }
+  .gift {
+    flex: none; width: calc(34px * var(--s)); height: calc(34px * var(--s));
+    border-radius: calc(8px * var(--s)); background: rgba(255, 255, 255, 0.08);
+    display: grid; place-items: center; font-size: calc(19px * var(--s)); overflow: hidden;
+  }
+  .gift img { width: 100%; height: 100%; object-fit: contain; }
+  .name { min-width: 0; }
+  .title { font-weight: 800; font-size: calc(14.5px * var(--s));
+           white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .coins { color: var(--gold); font-weight: 800; font-size: calc(12.5px * var(--s)); white-space: nowrap; }
+  .icons { display: flex; flex-wrap: wrap; gap: calc(5px * var(--s)); min-height: calc(32px * var(--s)); }
+  .mob {
+    width: calc(32px * var(--s)); height: calc(32px * var(--s));
+    border-radius: calc(7px * var(--s)); background: rgba(0, 0, 0, 0.35);
+    display: grid; place-items: center;
+  }
+  .mob img { width: calc(24px * var(--s)); height: calc(24px * var(--s)); image-rendering: pixelated; }
+  .chip {
+    height: calc(22px * var(--s)); padding: 0 calc(7px * var(--s));
+    border-radius: calc(11px * var(--s)); background: rgba(37, 244, 238, 0.14);
+    color: var(--aqua); font-size: calc(11px * var(--s)); font-weight: 700;
+    display: inline-flex; align-items: center; white-space: nowrap;
+  }
+  .does {
+    color: rgba(255, 255, 255, 0.85); font-size: calc(12.5px * var(--s)); font-weight: 600; line-height: 1.25;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  /* Featured cards (featured: true in actions.yml): first, with gold text. */
+  .card.featured { border-color: rgba(247, 201, 72, 0.7); background: rgba(247, 201, 72, 0.10); }
+  .card.featured .title, .card.featured .does { color: var(--gold); }
+  .empty { padding: calc(14px * var(--s)); color: rgba(255, 255, 255, 0.7); font-size: calc(14px * var(--s)); }
+</style>
+</head>
+<body>
+<div class="strip">
+  <div class="head"><span id="heading">Gift<br>Guide</span><div class="dots" id="dots"></div></div>
+  <div class="page" id="page"></div>
+</div>
+<script>
+  const params = new URLSearchParams(location.search);
+  const per = Math.max(1, parseInt(params.get("per") || "5", 10));
+  const speed = Math.max(2, parseFloat(params.get("speed") || "5")) * 1000;
+  const scale = Math.max(0.3, parseFloat(params.get("scale") || "1"));
+  document.documentElement.style.setProperty("--s", scale);
+  if (params.get("title")) document.getElementById("heading").textContent = params.get("title");
+
+  // Names for icons that haven't been downloaded yet (shown as little labels instead).
+  const LABELS = {
+    zombie: "Zombie", skeleton: "Skeleton", wither_skeleton: "Wither Skeleton", ghast: "Ghast",
+    blaze: "Blaze", piglin_brute: "Piglin Brute", creeper: "Charged Creeper", evoker: "Evoker",
+    ravager: "Ravager", vindicator: "Vindicator", pillager: "Pillager", warden: "Warden",
+    wither: "Wither", levitation: "Launch", enchanted_golden_apple: "Gapple",
+    ender_pearl: "Teleport", netherite_sword: "Netherite"
+  };
+  const label = name => LABELS[name] || name.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+
+  const base = location.pathname.replace(/\/$/, "");
+  // On the Minecraft server the guide is at /overlay/data; on GitHub Pages it's data.json next to the page.
+  const onServer = /\/overlay\/?$/.test(location.pathname);
+  const dataUrl = onServer ? base + "/data" : "data.json";
+  const page = document.getElementById("page");
+  const dots = document.getElementById("dots");
+  let entries = [];
+  let current = 0;
+  let signature = "";
+
+  function coinsText(e) {
+    if (e.follow || !e.coins) return "";
+    const n = v => v.toLocaleString("en-GB");
+    if (e.coinsTo > e.coins) return n(e.coins) + "–" + n(e.coinsTo) + " coins";
+    return n(e.coins) + (e.coins === 1 ? " coin" : " coins");
+  }
+
+  function chip(name) {
+    const c = document.createElement("span");
+    c.className = "chip";
+    c.textContent = label(name);
+    return c;
+  }
+
+  function card(e) {
+    const el = document.createElement("div");
+    el.className = "card" + (e.featured ? " featured" : "");
+    el.innerHTML =
+      '<div class="top"><div class="gift"></div><div class="name"><div class="title"></div>' +
+      '<div class="coins"></div></div></div><div class="icons"></div><div class="does"></div>';
+
+    const gift = el.querySelector(".gift");
+    if (e.icon) {
+      const img = new Image();
+      img.alt = "";
+      img.src = e.icon;
+      img.onerror = () => { gift.textContent = "🎁"; };
+      gift.appendChild(img);
+    } else {
+      gift.textContent = e.follow ? "✅" : "🪙";
+    }
+
+    el.querySelector(".title").textContent = e.follow ? "Follow" : e.title;
+    el.querySelector(".coins").textContent = e.follow ? "Follow me!" : coinsText(e);
+    el.querySelector(".does").textContent = e.does;
+
+    const icons = el.querySelector(".icons");
+    (e.icons || []).forEach(icon => {
+      if (!icon.have || !onServer) { icons.appendChild(chip(icon.name)); return; }
+      const box = document.createElement("div");
+      box.className = "mob";
+      box.title = label(icon.name);
+      const img = new Image();
+      img.alt = label(icon.name);
+      img.src = base + "/icons/" + encodeURIComponent(icon.name) + ".png";
+      img.onerror = () => box.replaceWith(chip(icon.name));
+      box.appendChild(img);
+      icons.appendChild(box);
+    });
+    return el;
+  }
+
+  function pages() { return Math.max(1, Math.ceil(entries.length / per)); }
+
+  function show(index) {
+    current = index % pages();
+    page.innerHTML = "";
+    if (!entries.length) {
+      page.innerHTML = '<div class="empty">No gift actions yet.</div>';
+    } else {
+      entries.slice(current * per, current * per + per).forEach(e => page.appendChild(card(e)));
+    }
+    dots.innerHTML = "";
+    if (pages() > 1) {
+      for (let i = 0; i < pages(); i++) {
+        const d = document.createElement("span");
+        d.className = "dot" + (i === current ? " on" : "");
+        dots.appendChild(d);
+      }
+    }
+  }
+
+  function flip() {
+    if (pages() <= 1) return;
+    page.classList.add("out");
+    setTimeout(() => { show(current + 1); page.classList.remove("out"); }, 450);
+  }
+
+  async function load() {
+    try {
+      const response = await fetch(dataUrl + "?t=" + Date.now(), { cache: "no-store" });
+      const data = await response.json();
+      const next = JSON.stringify(data.entries || []);
+      if (next !== signature) {
+        signature = next;
+        entries = data.entries || [];
+        show(Math.min(current, pages() - 1));
+      }
+    } catch (e) {
+      // Server restarting: keep showing what we have.
+    }
+  }
+
+  load();
+  setInterval(load, 60000);
+  setInterval(flip, speed);
+</script>
+</body>
+</html>
